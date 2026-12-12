@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photoform</title>
+<style>
+:root{--bg:#f2f2f4;--card:#fff;--fg:#18181b;--mut:#62626b;--line:#d8d8de;--soft:#ececf0;--acc:#4f46e5;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121214;--card:#1d1d21;--fg:#f4f4f5;--mut:#a6a6b0;--line:#34343b;--soft:#29292f;--acc:#6d66f5}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:20px 14px;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:640px;margin:auto}
+h1{font-size:2rem;line-height:1.15;margin:0;letter-spacing:-.03em}
+h1+div{height:5px;width:120px;border-radius:9px;margin:10px 0 18px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+.card>p{margin:0 0 14px;color:var(--mut)}
+button,.btn{font:inherit;font-weight:600;min-height:48px;padding:11px 18px;border:0;border-radius:12px;background:var(--soft);color:var(--fg);cursor:pointer}
+.main{background:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.btn{display:flex;align-items:center;justify-content:center;text-align:center;border:2px dashed var(--line);background:none;min-height:76px;position:relative}
+.btn.ok{border-style:solid;border-color:var(--acc)}
+.btn.ok::after{content:"✓";margin-left:8px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.two,.row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.row{margin:12px 0}
+label{display:block;margin-top:10px}
+.two label{margin-top:0}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+#ms{min-height:1.5em;margin:12px 0}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.lang{display:flex;gap:4px;background:var(--soft);border-radius:10px;padding:3px}
+.lang button{min-height:34px;padding:5px 12px;border-radius:8px;background:none;color:var(--mut)}
+.lang button[aria-pressed="true"]{background:var(--card);color:var(--fg);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+#mc{display:block;width:auto;height:auto;max-width:100%;max-height:70vh;margin:4px auto 0;border-radius:12px;background:#000}
+</style>
+</head>
+<body>
+<main>
+<div class="head"><h1>Photoform</h1>
+<div class="lang" role="group" aria-label="Language / Nyelv">
+<button id="langHu" type="button" aria-pressed="true">HU</button><button id="langEn" type="button" aria-pressed="false">EN</button>
+</div></div><div></div>
+<section class="card">
+<p id="desc">Az első kép minden pixele átrendeződik, hogy a második képre hasonlítson. Egyik képből sincs levágva semmi.</p>
+<div class="two">
+<label class="btn"><span id="lblA">1. Miből építkezzen</span><input type="file" id="fa" accept="image/*"></label>
+<label class="btn"><span id="lblB">2. Mivé alakuljon</span><input type="file" id="fb" accept="image/*"></label>
+</div>
+<label><span id="lblSim">Hasonlóság a 2. képhez</span>: <span id="sv">0</span>%<input type="range" id="sim" min="0" max="100" value="0"></label>
+<p id="ms" role="status">Válaszd ki mindkét képet.</p>
+<canvas id="mc" width="512" height="384"></canvas>
+<div class="row">
+<button id="play" class="main" disabled>Lejátszás</button>
+<button id="back" disabled>Visszafelé</button>
+<button id="keep" disabled>Eredmény mentése</button>
+<button id="rec" disabled>Videó készítése</button>
+<button id="vsave" class="main" hidden>Videó mentése</button>
+</div>
+<label><span id="lblDur">Hossz</span>: <span id="dv">10</span> <span id="unitSec">mp</span><input type="range" id="dur" min="10" max="60" value="10"></label>
+</section>
+</main>
+<script>
+function matchInit(d) {
+  const { A, B, srcX, srcY, dstX, dstY, GW, GH, CW, CH, sim } = d;
+  const N = dstX.length;
+
+  function order(arr) {
+    const cnt = new Uint32Array(2551);
+    for (let i = 0; i < N; i++) {
+      const o = i * 4;
+      cnt[arr[o] * 3 + arr[o + 1] * 6 + arr[o + 2]]++;
+    }
+    let sum = 0;
+    for (let v = 0; v <= 2550; v++) { const c = cnt[v]; cnt[v] = sum; sum += c; }
+    const out = new Uint32Array(N);
+    for (let i = 0; i < N; i++) {
+      const o = i * 4;
+      out[cnt[arr[o] * 3 + arr[o + 1] * 6 + arr[o + 2]]++] = i;
+    }
+    return out;
+  }
+
+  const k = sim / 100;
+  const near = k === 1 ? 0.15 : 80 * Math.pow(0.025, k);
+  const sp = 256 / Math.max(CW, CH);
+  const nearSp = near * sp * sp;
+
+  const at = new Uint32Array(N);
+  if (k === 1) {
+    const a = order(A), b = order(B);
+    for (let i = 0; i < N; i++) at[b[i]] = a[i];
+  } else {
+    for (let i = 0; i < N; i++) at[i] = i;
+  }
+
+  const iters = Math.min(7000000, Math.max(3500000, N * 60));
+  return { A, B, srcX, srcY, dstX, dstY, at, N, GW, GH, iters, n: 0, rng: 2463534242, nearSp, maxGrid: Math.max(GW, GH) };
+}
+
+function matchStep(st, count) {
+  const { A, B, srcX, srcY, dstX, dstY, at, N, GW, GH, iters, nearSp, maxGrid } = st;
+  const end = Math.min(iters, st.n + count);
+  let rng = st.rng;
+  let R = maxGrid;
+
+  for (let n = st.n; n < end; n++) {
+    if ((n & 1023) === 0 || n === st.n) {
+      const f = 1 - n / iters;
+      R = Math.max(4, (maxGrid * f * f) | 0);
+    }
+    rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+    const t = (rng >>> 0) % N;
+    const tx = t % GW, ty = (t / GW) | 0;
+    const span = 2 * R + 1;
+
+    rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+    let ux = tx + (((rng >>> 0) % span) - R);
+    if (ux < 0) ux = 0; else if (ux >= GW) ux = GW - 1;
+
+    rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+    let uy = ty + (((rng >>> 0) % span) - R);
+    if (uy < 0) uy = 0; else if (uy >= GH) uy = GH - 1;
+
+    const u = uy * GW + ux;
+    if (u === t) continue;
+
+    const s = at[t], v = at[u];
+    const s4 = s * 4, v4 = v * 4, t4 = t * 4, u4 = u * 4;
+
+    const rvt = A[v4] - B[t4], gvt = A[v4 + 1] - B[t4 + 1], bvt = A[v4 + 2] - B[t4 + 2];
+    const rsu = A[s4] - B[u4], gsu = A[s4 + 1] - B[u4 + 1], bsu = A[s4 + 2] - B[u4 + 2];
+    const rst = A[s4] - B[t4], gst = A[s4 + 1] - B[t4 + 1], bst = A[s4 + 2] - B[t4 + 2];
+    const rvu = A[v4] - B[u4], gvu = A[v4 + 1] - B[u4 + 1], bvu = A[v4 + 2] - B[u4 + 2];
+
+    const dxvt = srcX[v] - dstX[t], dyvt = srcY[v] - dstY[t];
+    const dxsu = srcX[s] - dstX[u], dysu = srcY[s] - dstY[u];
+    const dxst = srcX[s] - dstX[t], dyst = srcY[s] - dstY[t];
+    const dxvu = srcX[v] - dstX[u], dyvu = srcY[v] - dstY[u];
+
+    const newCost = 2 * (rvt * rvt + rsu * rsu) + 4 * (gvt * gvt + gsu * gsu) + 3 * (bvt * bvt + bsu * bsu)
+      + nearSp * (dxvt * dxvt + dyvt * dyvt + dxsu * dxsu + dysu * dysu);
+    const oldCost = 2 * (rst * rst + rvu * rvu) + 4 * (gst * gst + gvu * gvu) + 3 * (bst * bst + bvu * bvu)
+      + nearSp * (dxst * dxst + dyst * dyst + dxvu * dxvu + dyvu * dyvu);
+
+    if (newCost < oldCost) { at[t] = v; at[u] = s; }
+  }
+
+  st.n = end;
+  st.rng = rng;
+  return end >= iters;
+}
+
+function matchFinish(st) {
+  const { at, N } = st;
+  const to = new Uint32Array(N);
+  for (let t = 0; t < N; t++) to[at[t]] = t;
+  return to;
+}
+</script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const STR = {
+  hu: {
+    desc: 'Az első kép minden pixele átrendeződik, hogy a második képre hasonlítson. Egyik képből sincs levágva semmi.',
+    lblA: '1. Miből építkezzen', lblB: '2. Mivé alakuljon',
+    lblSim: 'Hasonlóság a 2. képhez', lblDur: 'Hossz', unitSec: 'mp',
+    play: 'Lejátszás', back: 'Visszafelé', keep: 'Eredmény mentése',
+    rec: 'Videó készítése', vsave: 'Videó mentése',
+    chooseBoth: 'Válaszd ki mindkét képet.',
+    chooseSecond: 'Most válaszd ki a 2. képet.',
+    chooseFirst: 'Most válaszd ki az 1. képet.',
+    matching: 'Pixelek párosítása…',
+    matchingPct: p => 'Pixelek párosítása… ' + p + '%',
+    done: (w, h) => 'Kész (' + w + ' × ' + h + ' px). Nyomj a Lejátszás gombra.',
+    readFail: 'Ezt a fájlt nem sikerült beolvasni.',
+    saveFail: 'A mentés nem sikerült.',
+    noVideo: 'Ez a böngésző nem tud videót készíteni. Próbáld Chrome-ban.',
+    recFail: m => 'A felvétel nem indult el: ' + m,
+    recording: 'Felvétel… ne válts el erről a lapról.',
+    videoDone: (w, h) => 'A videó elkészült (' + w + ' × ' + h + ' px).'
+  },
+  en: {
+    desc: 'Every pixel of the first image is rearranged to resemble the second image. Nothing is cropped from either image.',
+    lblA: '1. Build from this', lblB: '2. Turn into this',
+    lblSim: 'Similarity to image 2', lblDur: 'Length', unitSec: 's',
+    play: 'Play', back: 'Reverse', keep: 'Save result',
+    rec: 'Make video', vsave: 'Save video',
+    chooseBoth: 'Choose both images.',
+    chooseSecond: 'Now choose image 2.',
+    chooseFirst: 'Now choose image 1.',
+    matching: 'Matching pixels…',
+    matchingPct: p => 'Matching pixels… ' + p + '%',
+    done: (w, h) => 'Done (' + w + ' × ' + h + ' px). Press Play.',
+    readFail: 'This file could not be read.',
+    saveFail: 'Saving failed.',
+    noVideo: 'This browser cannot record video. Try Chrome.',
+    recFail: m => 'Recording did not start: ' + m,
+    recording: 'Recording… do not switch away from this tab.',
+    videoDone: (w, h) => 'Video ready (' + w + ' × ' + h + ' px).'
+  }
+};
+let lang = localStorage.getItem('photoform-lang')
+  || ((navigator.language || '').toLowerCase().startsWith('hu') ? 'hu' : 'en');
+if (lang !== 'hu' && lang !== 'en') lang = 'en';
+let statusKey = 'chooseBoth', statusArgs = [];
+function renderStatus() {
+  const v = STR[lang][statusKey];
+  $('ms').textContent = typeof v === 'function' ? v(...statusArgs) : v;
+}
+function setStatus(key, ...args) { statusKey = key; statusArgs = args; renderStatus(); }
+function applyLang(l) {
+  lang = l;
+  localStorage.setItem('photoform-lang', l);
+  document.documentElement.lang = l;
+  const t = STR[l];
+  for (const id of ['desc', 'lblA', 'lblB', 'lblSim', 'lblDur', 'unitSec', 'play', 'back', 'keep', 'rec', 'vsave'])
+    $(id).textContent = t[id];
+  $('langHu').setAttribute('aria-pressed', l === 'hu');
+  $('langEn').setAttribute('aria-pressed', l === 'en');
+  renderStatus();
+}
+$('langHu').onclick = () => applyLang('hu');
+$('langEn').onclick = () => applyLang('en');
+
+const mc = $('mc'), ctx = mc.getContext('2d');
+const MAX_GRID = 100000;
+const MAX_LIVE_SIDE = 960;
+
+let imgA = null, imgB = null;
+let GW = 0, GH = 0, N = 0, saveK = 1, viewK = 2, CW = 512, CH = 384;
+let cellW = 2, cellH = 2;
+let frame, px, srcX, srcY, dstX, dstY, to, col, raf, timer, worker = null, video;
+
+function loadImage(file) {
+  return new Promise((ok, no) => {
+    const i = new Image(), url = URL.createObjectURL(file);
+    i.onload = () => { URL.revokeObjectURL(url); ok(i); };
+    i.onerror = () => { URL.revokeObjectURL(url); no(); };
+    i.src = url;
+  });
+}
+
+function sampleFull(img, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  g.drawImage(img, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h).data;
+}
+
+function buildSourceContain(img, cw, ch, count) {
+  const w1 = img.naturalWidth, h1 = img.naturalHeight;
+  let sw = Math.max(1, Math.min(count, Math.floor(Math.sqrt(count * w1 / h1))));
+  let sh = Math.max(1, Math.floor(count / sw));
+  const M = sw * sh;
+
+  const raw = sampleFull(img, sw, sh);
+  const A = new Uint8ClampedArray(count * 4);
+  const sx = new Uint16Array(count);
+  const sy = new Uint16Array(count);
+
+  const fit = Math.min(cw / w1, ch / h1);
+  const rw = w1 * fit, rh = h1 * fit;
+  const ox = (cw - rw) / 2, oy = (ch - rh) / 2;
+  const cw1 = rw / sw, ch1 = rh / sh;
+
+  for (let i = 0; i < M; i++) {
+    const gx = i % sw, gy = (i / sw) | 0;
+    const o = i * 4;
+    A[o] = raw[o]; A[o + 1] = raw[o + 1]; A[o + 2] = raw[o + 2]; A[o + 3] = 255;
+    sx[i] = Math.round(ox + gx * cw1);
+    sy[i] = Math.round(oy + gy * ch1);
+  }
+  const rem = count - M;
+  for (let i = M; i < count; i++) {
+    const j = rem > 0 ? Math.floor((i - M) * M / rem) : 0;
+    const o = i * 4, jo = j * 4;
+    A[o] = raw[jo]; A[o + 1] = raw[jo + 1]; A[o + 2] = raw[jo + 2]; A[o + 3] = 255;
+    sx[i] = sx[j]; sy[i] = sy[j];
+  }
+  return { A, sx, sy, cw1, ch1 };
+}
+
+function draw(time) {
+  const p = time < 0 ? 0 : time > 1 ? 1 : time;
+  px.fill(0xff000000);
+
+  if (p === 0) {
+    const pw = Math.max(viewK, Math.ceil(cellW));
+    const ph = Math.max(viewK, Math.ceil(cellH));
+    const maxX = CW - pw, maxY = CH - ph;
+    for (let i = 0; i < N; i++) {
+      let x = srcX[i], y = srcY[i];
+      if (x < 0) x = 0; else if (x > maxX) x = maxX;
+      if (y < 0) y = 0; else if (y > maxY) y = maxY;
+      const c = col[i];
+      let row = y * CW + x;
+      for (let j = 0; j < ph; j++, row += CW) {
+        for (let k = 0; k < pw; k++) px[row + k] = c;
+      }
+    }
+    ctx.putImageData(frame, 0, 0);
+    return;
+  }
+
+  if (p === 1) {
+    for (let i = 0; i < N; i++) {
+      const t = to[i];
+      const x = dstX[t], y = dstY[t], c = col[i];
+      let row = y * CW + x;
+      for (let j = 0; j < viewK; j++, row += CW) {
+        for (let k = 0; k < viewK; k++) px[row + k] = c;
+      }
+    }
+    ctx.putImageData(frame, 0, 0);
+    return;
+  }
+
+  const e = p * p * p * (p * (p * 6 - 15) + 10);
+  const arc = Math.sin(Math.PI * e) * 0.15;
+  const w = viewK + 1;
+  const maxX = CW - w, maxY = CH - w;
+
+  for (let i = 0; i < N; i++) {
+    const x0 = srcX[i], y0 = srcY[i], t = to[i];
+    const dx = dstX[t] - x0, dy = dstY[t] - y0;
+    let x = (x0 + dx * e - dy * arc) | 0;
+    let y = (y0 + dy * e + dx * arc) | 0;
+    if (x < 0) x = 0; else if (x > maxX) x = maxX;
+    if (y < 0) y = 0; else if (y > maxY) y = maxY;
+    const c = col[i];
+    let row = y * CW + x;
+    for (let j = 0; j < w; j++, row += CW) {
+      for (let k = 0; k < w; k++) px[row + k] = c;
+    }
+  }
+  ctx.putImageData(frame, 0, 0);
+}
+
+function play(reverse) {
+  cancelAnimationFrame(raf);
+  const startTime = performance.now(), len = $('dur').value * 1000;
+  const step = now => {
+    const t = Math.max(0, Math.min(1, (now - startTime) / len));
+    draw(reverse ? 1 - t : t);
+    if (t < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+
+function previewFirstOnly() {
+  if (!imgA) { ctx.clearRect(0, 0, mc.width, mc.height); return; }
+  const w = imgA.naturalWidth, h = imgA.naturalHeight;
+  const sc = Math.min(1, MAX_LIVE_SIDE / Math.max(w, h));
+  mc.width = Math.max(1, Math.round(w * sc));
+  mc.height = Math.max(1, Math.round(h * sc));
+  ctx.drawImage(imgA, 0, 0, mc.width, mc.height);
+}
+
+function stopWork() {
+  clearTimeout(timer);
+  if (worker) { worker.terminate(); worker = null; }
+}
+
+function finish(resTo) {
+  to = resTo;
+  draw(0);
+  const outW = GW * saveK, outH = GH * saveK;
+  setStatus('done', outW, outH);
+  $('play').disabled = $('back').disabled = $('keep').disabled = $('rec').disabled = false;
+}
+
+function start() {
+  cancelAnimationFrame(raf);
+  stopWork();
+  $('play').disabled = $('back').disabled = $('keep').disabled = $('rec').disabled = true;
+  $('vsave').hidden = true;
+
+  if (!imgA || !imgB) {
+    if (imgA) { previewFirstOnly(); setStatus('chooseSecond'); }
+    else if (imgB) { ctx.clearRect(0, 0, mc.width, mc.height); setStatus('chooseFirst'); }
+    else setStatus('chooseBoth');
+    return;
+  }
+
+  const w2 = imgB.naturalWidth, h2 = imgB.naturalHeight;
+  saveK = Math.max(1, Math.ceil(Math.sqrt((w2 * h2) / MAX_GRID)));
+  GW = Math.max(1, Math.ceil(w2 / saveK));
+  GH = Math.max(1, Math.ceil(h2 / saveK));
+  N = GW * GH;
+
+  viewK = Math.max(2, saveK);
+  while (viewK > 1 && Math.max(GW * viewK, GH * viewK) > MAX_LIVE_SIDE) viewK--;
+  CW = GW * viewK;
+  CH = GH * viewK;
+
+  mc.width = CW; mc.height = CH;
+  frame = ctx.createImageData(CW, CH);
+  px = new Uint32Array(frame.data.buffer);
+
+  const src = buildSourceContain(imgA, CW, CH, N);
+  const A = src.A;
+  srcX = src.sx; srcY = src.sy;
+  cellW = src.cw1; cellH = src.ch1;
+
+  const B = sampleFull(imgB, GW, GH);
+  dstX = new Uint16Array(N);
+  dstY = new Uint16Array(N);
+  for (let y = 0, i = 0; y < GH; y++) {
+    for (let x = 0; x < GW; x++, i++) { dstX[i] = x * viewK; dstY[i] = y * viewK; }
+  }
+
+  col = new Uint32Array(A.slice().buffer);
+  draw(0);
+
+  setStatus('matching');
+  const payload = { A, B, srcX, srcY, dstX, dstY, GW, GH, CW, CH, sim: +$('sim').value };
+
+  const runChunked = () => {
+    const st = matchInit(payload);
+    const tick = () => {
+      const done = matchStep(st, 350000);
+      if (done) { finish(matchFinish(st)); return; }
+      setStatus('matchingPct', Math.round(st.n * 100 / st.iters));
+      timer = setTimeout(tick, 0);
+    };
+    timer = setTimeout(tick, 20);
+  };
+
+  try {
+    const code = matchInit.toString() + ';' + matchStep.toString() + ';' + matchFinish.toString()
+      + ';onmessage=e=>{const st=matchInit(e.data);while(!matchStep(st,st.iters)){}const to=matchFinish(st);postMessage(to,[to.buffer]);}';
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    worker.onmessage = e => { stopWork(); finish(e.data); };
+    worker.onerror = e => { e.preventDefault(); stopWork(); runChunked(); };
+    worker.postMessage(payload);
+  } catch (e) {
+    stopWork();
+    runChunked();
+  }
+}
+
+async function pick(e, first) {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  cancelAnimationFrame(raf);
+  stopWork();
+  e.target.parentElement.classList.add('ok');
+  try {
+    const img = await loadImage(f);
+    if (first) imgA = img; else imgB = img;
+  } catch (err) {
+    setStatus('readFail');
+    return;
+  }
+  start();
+}
+
+function downloadFile(file) {
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(file);
+  a.href = url; a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+$('sim').oninput = () => $('sv').textContent = $('sim').value;
+$('sim').onchange = start;
+$('fa').onchange = e => pick(e, true);
+$('fb').onchange = e => pick(e, false);
+
+$('keep').onclick = () => {
+  const outW = GW * saveK, outH = GH * saveK;
+  const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+  const g = c.getContext('2d'), im = g.createImageData(outW, outH), out = new Uint32Array(im.data.buffer);
+  for (let i = 0; i < N; i++) {
+    const t = to[i], x = (t % GW) * saveK, y = ((t / GW) | 0) * saveK, cVal = col[i];
+    for (let j = 0; j < saveK; j++) out.fill(cVal, (y + j) * outW + x, (y + j) * outW + x + saveK);
+  }
+  g.putImageData(im, 0, 0);
+  c.toBlob(async b => {
+    if (!b) return setStatus('saveFail');
+    const file = new File([b], 'photoform.png', { type: 'image/png' });
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    downloadFile(file);
+  });
+};
+
+const lock = on => ['fa', 'fb', 'sim', 'dur', 'play', 'back', 'keep', 'rec'].forEach(id => $(id).disabled = on);
+
+$('rec').onclick = () => {
+  const type = window.MediaRecorder && ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  if (!type || !mc.captureStream) return setStatus('noVideo');
+  cancelAnimationFrame(raf);
+  draw(0);
+  let rec;
+  const parts = [], stream = mc.captureStream(30);
+  try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }); }
+  catch (e) { return setStatus('recFail', e.message); }
+  lock(true); $('vsave').hidden = true;
+  rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+  rec.onstop = () => {
+    stream.getTracks().forEach(t => t.stop());
+    const mime = type.split(';')[0];
+    video = new File(parts, 'photoform.' + mime.split('/')[1], { type: mime });
+    lock(false); $('vsave').hidden = false;
+    setStatus('videoDone', CW, CH);
+  };
+  setStatus('recording');
+  const len = $('dur').value * 1000, t0 = performance.now();
+  rec.start();
+  const step = now => {
+    const t = now - t0 - 500;
+    draw(Math.max(0, Math.min(1, t / len)));
+    if (t < len + 1000) raf = requestAnimationFrame(step); else rec.stop();
+  };
+  raf = requestAnimationFrame(step);
+};
+
+$('vsave').onclick = async () => {
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [video] })) {
+    try { await navigator.share({ files: [video] }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  downloadFile(video);
+};
+
+$('play').onclick = () => play(false);
+$('back').onclick = () => play(true);
+$('dur').oninput = () => $('dv').textContent = $('dur').value;
+applyLang(lang);
+})();
+</script>
+</body>
+</html>
