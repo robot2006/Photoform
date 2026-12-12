@@ -12,7 +12,7 @@
 body{margin:0;padding:20px 14px;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:640px;margin:auto}
 h1{font-size:2rem;line-height:1.15;margin:0;letter-spacing:-.03em}
-h1+div{height:5px;width:120px;border-radius:9px;margin:10px 0 18px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef)}
+.bar{height:5px;width:120px;border-radius:9px;margin:10px 0 18px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
 .card>p{margin:0 0 14px;color:var(--mut)}
 button,.btn{font:inherit;font-weight:600;min-height:48px;padding:11px 18px;border:0;border-radius:12px;background:var(--soft);color:var(--fg);cursor:pointer}
@@ -29,7 +29,7 @@ label{display:block;margin-top:10px}
 .two label{margin-top:0}
 input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 #ms{min-height:1.5em;margin:12px 0}
-.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:nowrap}
 .head h1{flex:1 1 auto;min-width:0}
 .lang{display:flex;flex:0 0 auto;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px}
 .lang button{flex:0 0 auto;min-width:46px;min-height:36px;padding:6px 14px;border-radius:999px;background:none;color:var(--mut);font-size:.9rem;line-height:1;white-space:nowrap}
@@ -43,7 +43,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 <div class="head"><h1>Photoform</h1>
 <div class="lang" role="group" aria-label="Language / Nyelv">
 <button id="langHu" type="button" aria-pressed="true">HU</button><button id="langEn" type="button" aria-pressed="false">EN</button>
-</div></div><div></div>
+</div></div><div class="bar"></div>
 <section class="card">
 <p id="desc">Az első kép minden pixele átrendeződik, hogy a második képre hasonlítson. Egyik képből sincs levágva semmi.</p>
 <div class="two">
