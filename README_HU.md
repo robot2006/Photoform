@@ -4,7 +4,7 @@
 
 Az első kép minden pixele átrendeződik, hogy a második képre hasonlítson. Egyik képből sincs levágva semmi — ugyanazok a pixelek egyszerűen új helyre költöznek.
 
-![Photoform demó: napos táj alakul át éjszakai jelenetté](docs/demo.gif)
+![Photoform demó: naplementés táj alakul át Vasemberré](docs/demo.gif)
 
 ## Próbáld ki most
 
@@ -33,7 +33,12 @@ Az `index.html` fájlt helyben is megnyithatod; egyetlen, önálló fájl, függ
 
 ## Példaképek
 
-A fenti demó egy napos tájat ([`docs/example-a.png`](docs/example-a.png)) alakít át éjszakai jelenetté ([`docs/example-b.png`](docs/example-b.png)), kizárólag a táj saját pixeleiből.
+A fenti demó egy naplementés tájat ([`docs/example-a.jpg`](docs/example-a.jpg)) alakít át Vasemberré ([`docs/example-b.jpg`](docs/example-b.jpg)), kizárólag a táj saját pixeleiből. Mindkét fotó vágott és átméretezett a demóhoz.
+
+Képhitelek:
+
+- Tájkép: [Naplemente a Praek Tuek Chhu folyó felett, Kampot, Kambodzsa](https://commons.wikimedia.org/wiki/File:2016_Kampot,_Zach%C3%B3d_s%C5%82o%C5%84ca_nad_rzek%C4%85_Praek_Tuek_Chhu_(07).jpg), Marcin Konsek fotója, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0).
+- Vasember cosplay: [Cosplay of Iron Man Expotaku](https://commons.wikimedia.org/wiki/File:Cosplay_of_Iron_Man_Expotaku.jpg), Alvaro Marques Hijazo fotója, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0).
 
 ## Licenc
 
